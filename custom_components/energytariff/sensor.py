@@ -366,6 +366,7 @@ class GridCapWatcherCurrentEffectLevelThreshold(RestoreSensor):
         )
 
         self.attr = {"top_three": []}
+        self._last_reset = None
         self._levels = config.get(GRID_LEVELS)
         self._initialized = False
         if self._levels:
@@ -409,6 +410,7 @@ class GridCapWatcherCurrentEffectLevelThreshold(RestoreSensor):
     def _async_reset_meter(self, _):
         """Resets the attributes so that we don't carry over old values to new month"""
         self.attr["top_three"] = []
+        self._last_reset = dt.now()
         self.schedule_update_ha_state(True)
         _LOGGER.debug("Monthly reset")
         self._unsub_timer = async_track_point_in_time(
@@ -426,6 +428,11 @@ class GridCapWatcherCurrentEffectLevelThreshold(RestoreSensor):
         if state is None:
             return
         if not self._initialized:
+            return
+
+        # The last sample before a reset is delivered after the reset ran (it is
+        # stamped with the previous update time); it belongs to the old period.
+        if self._last_reset is not None and state.timestamp < self._last_reset:
             return
 
         self.attr["month"] = dt.as_local(dt.now()).month
@@ -535,6 +542,7 @@ class GridCapWatcherAverageThreePeakHours(RestoreSensor):
         )
 
         self.attr = {"top_three": []}
+        self._last_reset = None
         self._initialized = False
 
         # Subscriptions are set up in async_added_to_hass, after state is restored,
@@ -575,6 +583,7 @@ class GridCapWatcherAverageThreePeakHours(RestoreSensor):
     def _async_reset_meter(self, _):
         """Resets the attributes so that we don't carry over old values to new month"""
         self.attr["top_three"] = []
+        self._last_reset = dt.now()
         self.schedule_update_ha_state(True)
         _LOGGER.debug("Monthly reset")
         self._unsub_timer = async_track_point_in_time(
@@ -592,6 +601,11 @@ class GridCapWatcherAverageThreePeakHours(RestoreSensor):
         if state is None:
             return
         if not self._initialized:
+            return
+
+        # The last sample before a reset is delivered after the reset ran (it is
+        # stamped with the previous update time); it belongs to the old period.
+        if self._last_reset is not None and state.timestamp < self._last_reset:
             return
 
         self.attr["top_three"] = calculate_top_three(state, self.attr["top_three"])
