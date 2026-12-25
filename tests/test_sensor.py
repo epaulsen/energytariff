@@ -1633,3 +1633,25 @@ async def test_available_effect_template_target_ha_state_change_integration(hass
     )
     assert sensor.attr["grid_threshold_level"] == pytest.approx(8.0)
     assert sensor._state is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "sensor_cls", [GridCapWatcherAverageThreePeakHours, GridCapWatcherCurrentEffectLevelThreshold]
+)
+async def test_previous_month_sample_after_rollover_ignored(
+    hass, config_with_levels, mock_coordinator, sensor_cls
+):
+    """The last sample of a month arrives after the monthly reset (it carries the
+    previous update's timestamp) and must not enter the new month's top three."""
+    sensor = sensor_cls(hass, config_with_levels, mock_coordinator)
+    sensor.schedule_update_ha_state = Mock()
+    sensor._initialized = True
+    tz = dt.get_default_time_zone()
+    reset_time = datetime(2026, 12, 1, 0, 0, 1, tzinfo=tz)
+    with patch("homeassistant.util.dt.now", return_value=reset_time):
+        sensor._async_reset_meter(None)
+    sensor._state_change(EnergyData(0.03, 100.0, datetime(2026, 11, 30, 23, 59, 58, tzinfo=tz)))
+    assert sensor.attr["top_three"] == []
+    sensor._state_change(EnergyData(8.7, 100.0, datetime(2026, 12, 1, 2, 0, 0, tzinfo=tz)))
+    assert [(e["month"], e["day"]) for e in sensor.attr["top_three"]] == [(12, 1)]
